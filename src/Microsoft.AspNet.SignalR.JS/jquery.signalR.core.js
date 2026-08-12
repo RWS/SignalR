@@ -648,18 +648,30 @@
                         $(connection).triggerHandler(events.onStart);
 
                         // wire the stop handler for when the user leaves the page
-                        _pageWindow.bind("unload", function () {
-                            connection.log("Window unloading, stopping the connection.");
+                        // Prefer pagehide over deprecated unload (Chrome unload deprecation / bfcache).
+                        _pageWindow.bind("pagehide", function (event) {
+                            // Page is entering the back/forward cache; keep the connection alive.
+                            // jQuery does not copy PageTransitionEvent.persisted onto its Event —
+                            // read it from the native event (originalEvent). event.persisted is a
+                            // harmless fallback / upstream-parity check only.
+                            if (event.originalEvent && event.originalEvent.persisted) {
+                                return;
+                            }
+                            if (event.persisted) {
+                                return;
+                            }
+
+                            connection.log("Window pagehide, stopping the connection.");
 
                             connection.stop(asyncAbort);
                         });
 
                         if (isFirefox11OrGreater) {
-                            // Firefox does not fire cross-domain XHRs in the normal unload handler on tab close.
+                            // Firefox does not fire cross-domain XHRs in the normal pagehide/unload handler on tab close.
                             // #2400
                             _pageWindow.bind("beforeunload", function () {
-                                // If connection.stop() runs runs in beforeunload and fails, it will also fail
-                                // in unload unless connection.stop() runs after a timeout.
+                                // If connection.stop() runs in beforeunload and fails, it will also fail
+                                // in pagehide unless connection.stop() runs after a timeout.
                                 window.setTimeout(function () {
                                     connection.stop(asyncAbort);
                                 }, 0);
